@@ -1,0 +1,433 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate project files
+        run: |
+          mkdir -p 'app'
+          cat > 'app/build.gradle.kts' << 'ABEOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          
+          android {
+              namespace = "com.example.cambodiaguide"
+              compileSdk = 35
+          
+              defaultConfig {
+                  applicationId = "com.example.cambodiaguide"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+          
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          
+          dependencies {
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("com.google.android.material:material:1.12.0")
+              implementation("androidx.constraintlayout:constraintlayout:2.2.0")
+              implementation("androidx.cardview:cardview:1.0.0")
+          }
+          
+          ABEOF
+          mkdir -p 'app/src/main'
+          cat > 'app/src/main/AndroidManifest.xml' << 'ABEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="@string/app_name"
+                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          
+          ABEOF
+          mkdir -p 'app/src/main/java/com/example/cambodiaguide'
+          cat > 'app/src/main/java/com/example/cambodiaguide/MainActivity.kt' << 'ABEOF'
+          package com.example.cambodiaguide
+          
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.os.Bundle
+          import android.view.Gravity
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import androidx.appcompat.app.AlertDialog
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.cardview.widget.CardView
+          
+          data class Spot(
+              val name: String,
+              val area: String,
+              val category: String,
+              val summary: String,
+              val detail: String,
+              val tip: String
+          )
+          
+          class MainActivity : AppCompatActivity() {
+          
+              private val navy = Color.parseColor("#001964")
+              private val beige = Color.parseColor("#F0EBE3")
+              private val grey = Color.parseColor("#BFBFBF")
+          
+              private val categories = listOf("縺吶∋縺ｦ", "驕ｺ霍｡", "驛ｽ蟶ゅ�譁�喧", "閾ｪ辟ｶ繝ｻ繝薙�繝�", "繧ｰ繝ｫ繝｡", "蝓ｺ譛ｬ諠��ｱ")
+              private var selected = "縺吶∋縺ｦ"
+          
+              private val spots = listOf(
+                  Spot("繧｢繝ｳ繧ｳ繝ｼ繝ｫ繝ｯ繝�ヨ", "繧ｷ繧ｧ繝�繝ｪ繧｢繝��", "驕ｺ霍｡",
+                      "荳也阜譛螟ｧ邏壹�螳玲蕗蟒ｺ遽峨ゅき繝ｳ繝懊ず繧｢隕ｳ蜈峨�雎｡蠕ｴ縲�",
+                      "12荳也ｴ縺ｫ繧ｯ繝｡繝ｼ繝ｫ邇区悃縺悟ｻｺ遶九＠縺溘ヲ繝ｳ繝峨ぇ繝ｼ謨吝ｯｺ髯｢縺ｧ縲∝ｾ後↓莉乗蕗蟇ｺ髯｢縺ｫ縲ょ嵜譌励↓繧よ緒縺九ｌ繧句嵜縺ｮ雎｡蠕ｴ縺ｧ縺吶らｬｬ荳蝗槫ｻ翫�繝ｬ繝ｪ繝ｼ繝輔御ｹｳ豬ｷ謾ｪ諡後阪→縲∽ｸｭ螟ｮ逾�蝣ゅ°繧峨�逵ｺ繧√�蠢�ｦ九りｦ句ｭｦ縺ｯ2縲�3譎る俣縺檎岼螳峨�",
+                      "譛晄律髑題ｳ槭�閨匁ｱ�蜑阪′繝吶せ繝医�繧ｸ繧ｷ繝ｧ繝ｳ縲�5譎る��芦逹縺檎炊諠ｳ縲ゅメ繧ｱ繝�ヨ(Angkor Pass)縺ｯ莠句燕縺ｫ繧ｪ繝ｳ繝ｩ繧､繝ｳ雉ｼ蜈･蜿ｯ閭ｽ縲�"),
+                  Spot("繧｢繝ｳ繧ｳ繝ｼ繝ｫ繝医Β(繝舌う繝ｨ繝ｳ)", "繧ｷ繧ｧ繝�繝ｪ繧｢繝��", "驕ｺ霍｡",
+                      "蝗幃擇莉丞｡斐′譫礼ｫ九☆繧九後け繝｡繝ｼ繝ｫ縺ｮ蠕ｮ隨代∩縲阪�驛ｽ蝓弱�",
+                      "繧｢繝ｳ繧ｳ繝ｼ繝ｫ繝ｯ繝�ヨ縺ｮ蛹励↓縺ゅｋ蝓主｡樣�蟶りｷ｡縲ゆｸｭ蠢��繝舌う繝ｨ繝ｳ蟇ｺ髯｢縺ｫ縺ｯ隕ｳ荳夜浹闖ｩ阮ｩ縺ｮ蝗幃擇蝪斐′54蝓ｺ荳ｦ縺ｳ縲∫ｩ上ｄ縺九↑蠕ｮ隨代∩縺ｧ遏･繧峨ｌ縺ｾ縺吶ょ漉螟ｧ髢縺ｮ蠖ｫ蜒冗ｾ､縲∬ｱ｡縺ｮ繝�Λ繧ｹ縲√Λ繧､邇九�繝�Λ繧ｹ繧りｦ九←縺薙ｍ縲�",
+                      "蜊亥燕荳ｭ縺ｯ騾��縺ｫ縺ｪ繧翫↓縺上￥蜀咏悄蜷代″縲ゅい繝ｳ繧ｳ繝ｼ繝ｫ繝ｯ繝�ヨ縺ｨ繧ｻ繝�ヨ縺ｧ1譌･縺ｧ蝗槭ｋ縺ｮ縺悟ｮ夂分縲�"),
+                  Spot("繧ｿ繝ｻ繝励Ο繝ｼ繝�", "繧ｷ繧ｧ繝�繝ｪ繧｢繝��", "驕ｺ霍｡",
+                      "蟾ｨ螟ｧ縺ｪ繧ｬ繧ｸ繝･繝槭Ν縺碁⊆霍｡繧帝｣ｲ縺ｿ霎ｼ繧逾樒ｧ倥�蟇ｺ髯｢縲�",
+                      "譏�逕ｻ縲弱ヨ繧･繝ｼ繝�繝ｬ繧､繝繝ｼ縲上�繝ｭ繧ｱ蝨ｰ縺ｨ縺励※譛牙錐縲ゅ≠縺医※讓ｹ譛ｨ繧帝勁蜴ｻ縺帙★菫晏ｭ倥＠縺ｦ縺翫ｊ縲∫浹縺ｨ譬ｹ縺檎ｵ｡縺ｿ蜷医≧蟋ｿ縺ｯ閾ｪ辟ｶ縺ｮ蜉帙ｒ螳滓─縺輔○縺ｾ縺吶ょｴｩ關ｽ邂�園縺悟､壹＞縺ｮ縺ｧ鬆�ｷｯ縺ｫ豐ｿ縺｣縺ｦ隕句ｭｦ繧偵�",
+                      "豺ｷ髮代＠繧�☆縺��縺ｧ譛昜ｸ逡ｪ縺句､墓婿蜑阪′迢吶＞逶ｮ縲よ惠貍上ｌ譌･縺ｮ譎る俣蟶ｯ縺梧怙繧ょｹｻ諠ｳ逧��"),
+                  Spot("繝舌Φ繝�い繧､繝ｻ繧ｹ繝ｬ繧､", "繧ｷ繧ｧ繝�繝ｪ繧｢繝��驛雁､�", "驕ｺ霍｡",
+                      "縲梧擲豢九�繝｢繝翫Μ繧ｶ縲阪〒蜷埼ｫ倥＞邏�牡遐ょｲｩ縺ｮ邊ｾ邱ｻ縺ｪ蟇ｺ髯｢縲�",
+                      "蟶り｡励°繧芽ｻ翫〒邏�40蛻�ょｰ剰ｦ乗ｨ｡縺ｪ縺後ｉ繧ｯ繝｡繝ｼ繝ｫ鄒手｡薙�譛鬮伜ｳｰ縺ｨ遘ｰ縺輔ｌ縲∵ｷｱ縺丞ｽｫ繧願ｾｼ縺ｾ繧後◆繝�ヰ繧ｿ繝ｼ(螂ｳ逾槫ワ)縺ｮ繝ｬ繝ｪ繝ｼ繝輔�諱ｯ繧貞荘繧鄒弱＠縺輔ゅヴ繝ｳ繧ｯ縺後°縺｣縺溽�ょｲｩ縺梧悃螟輔↓譏�縺医∪縺吶�",
+                      "驕�縺��縺ｧ繝医ぇ繧ｯ繝医ぇ繧ｯ繧医ｊ繝√Ε繝ｼ繧ｿ繝ｼ霆翫′蠢ｫ驕ｩ縲ょ慍髮ｷ蜊夂黄鬢ｨ縺ｨ蜷医ｏ縺帙※蜊頑律繧ｳ繝ｼ繧ｹ縺ｫ縲�"),
+                  Spot("繝医Φ繝ｬ繧ｵ繝��貉�", "繧ｷ繧ｧ繝�繝ｪ繧｢繝��霑鷹リ", "閾ｪ辟ｶ繝ｻ繝薙�繝�",
+                      "譚ｱ蜊励い繧ｸ繧｢譛螟ｧ縺ｮ貉悶↓豬ｮ縺九�豌ｴ荳顔函豢ｻ縺ｮ譚代�",
+                      "髮ｨ蟄｣縺ｫ縺ｯ逅ｵ逅ｶ貉悶�10蛟堺ｻ･荳翫↓諡｡螟ｧ縺吶ｋ蟾ｨ螟ｧ貉悶よｰｴ荳雁ｮｶ螻九∵ｰｴ荳雁ｭｦ譬｡縲∵ｰｴ荳翫�繝ｼ繧ｱ繝�ヨ縺ｪ縺ｩ縲∵ｹ悶→蜈ｱ縺ｫ逕溘″繧倶ｺｺ縲��證ｮ繧峨＠繧偵�繝ｼ繝医ヤ繧｢繝ｼ縺ｧ隕句ｭｦ縺ｧ縺阪∪縺吶ょ､墓律繧ｯ繝ｫ繝ｼ繧ｺ繧ゆｺｺ豌励�",
+                      "繝�い繝ｼ縺ｯ菫｡鬆ｼ縺ｧ縺阪ｋ莨夂､ｾ邨檎罰縺ｧ莠育ｴ�ｒ縲ゆｹｾ蟄｣(11縲�4譛�)縺ｯ豌ｴ菴阪′荳九′繧頑勹隕ｳ縺悟､峨ｏ繧翫∪縺吶�"),
+                  Spot("邇句ｮｮ繝ｻ繧ｷ繝ｫ繝舌�繝代ざ繝", "繝励ヮ繝ｳ繝壹Φ", "驛ｽ蟶ゅ�譁�喧",
+                      "鮟�≡縺ｫ霈昴￥迴ｾ蠖ｹ縺ｮ邇句ｮｮ縺ｨ驫縺ｮ蠎翫�繝代ざ繝縲�",
+                      "1866蟷ｴ蟒ｺ騾�縺ｮ繧ｫ繝ｳ繝懊ず繧｢邇句ｮ､縺ｮ螳ｮ谿ｿ縲よ聞蝨ｰ蜀��繧ｷ繝ｫ繝舌�繝代ざ繝縺ｯ蠎翫↓邏�5,000譫壹�驫繧ｿ繧､繝ｫ縺梧聞縺九ｌ縲√お繝｡繝ｩ繝ｫ繝我ｻ上ｄ螳晉浹繧偵■繧翫�繧√◆鮟�≡莉上ｒ螳臥ｽｮ縺励※縺�∪縺吶�",
+                      "繝弱�繧ｹ繝ｪ繝ｼ繝悶�遏ｭ繝代Φ縺ｯ蜈･蝣ｴ荳榊庄縲りか縺ｨ閹昴′髫�繧後ｋ譛崎｣�〒縲ょ壕蠕後�髢峨∪繧区凾髢灘ｸｯ縺後≠繧九�縺ｧ蜊亥燕謗ｨ螂ｨ縲�"),
+                  Spot("繝医ぇ繝ｼ繝ｫ繧ｹ繝ｬ繝ｳ陌先ｮｺ蜊夂黄鬢ｨ", "繝励ヮ繝ｳ繝壹Φ", "驛ｽ蟶ゅ�譁�喧",
+                      "繝昴Ν繝ｻ繝昴ヨ譎ゆｻ｣縺ｮ豁ｴ蜿ｲ繧剃ｼ昴∴繧玖ｲ�縺ｮ驕ｺ逕｣縲�",
+                      "蜈�ｫ俶�｡繧呈隼陬�＠縺滓帆豐ｻ迥ｯ蜿主ｮｹ謇S-21縺ｮ霍｡蝨ｰ縲ゅけ繝｡繝ｼ繝ｫ繝ｻ繝ｫ繝ｼ繧ｸ繝･譎ゆｻ｣縺ｮ謔ｲ蜉�ｒ莉翫↓莨昴∴繧区命險ｭ縺ｧ縲√き繝ｳ繝懊ず繧｢縺ｮ迴ｾ莉｣蜿ｲ繧堤炊隗｣縺吶ｋ縺�∴縺ｧ驥崎ｦ√↑蝣ｴ謇縺ｧ縺吶よ律譛ｬ隱槭が繝ｼ繝�ぅ繧ｪ繧ｬ繧､繝峨≠繧翫�",
+                      "蜀�ｮｹ縺碁㍾縺�◆繧√∝ｿ��貅門ｙ繧偵ゅく繝ｪ繝ｳ繧ｰ繝ｻ繝輔ぅ繝ｼ繝ｫ繝�(繝√Η繝ｳ繧ｨ繧ｯ)縺ｨ蜷医ｏ縺帙※險ｪ繧後ｋ莠ｺ縺悟､壹＞縺ｧ縺吶�"),
+                  Spot("繝ｯ繝�ヨ繝励ヮ繝ｳ", "繝励ヮ繝ｳ繝壹Φ", "驛ｽ蟶ゅ�譁�喧",
+                      "繝励ヮ繝ｳ繝壹Φ逋ｺ逾･縺ｮ蝨ｰ縺ｨ縺輔ｌ繧倶ｸ倥�荳翫�蟇ｺ髯｢縲�",
+                      "縲後�繝ｳ螟ｫ莠ｺ縺ｮ荳倥阪′陦励�蜷阪�逕ｱ譚･縲ょｸょ�荳ｭ蠢�Κ縺ｮ蟆城ｫ倥＞荳倥↓遶九▽莉乗蕗蟇ｺ髯｢縺ｧ縲∝慍蜈��莠ｺ縲��諞ｩ縺��蝣ｴ縲ょ捉霎ｺ縺ｯ繧ｳ繝ｭ繝九い繝ｫ蟒ｺ遽峨′谿九ｋ繧ｨ繝ｪ繧｢縺ｧ謨｣遲悶↓繧ょ髄縺阪∪縺吶�",
+                      "螟墓婿縺ｯ蝨ｰ蜈��蜿よ享螳｢縺ｧ雉代ｏ縺��峅蝗ｲ豌励′濶ｯ縺�凾髢灘ｸｯ縲ゅΜ繝舌�繧ｵ繧､繝峨�謨｣豁ｩ縺ｨ繧ｻ繝�ヨ縺ｧ縲�"),
+                  Spot("繧ｷ繧｢繝後�繧ｯ繝薙Ν&繝ｭ繝ｳ蟲ｶ", "蜊鈴Κ豐ｿ蟯ｸ", "閾ｪ辟ｶ繝ｻ繝薙�繝�",
+                      "逋ｽ遐ゅ�繝薙�繝√′蠎�′繧九き繝ｳ繝懊ず繧｢髫丈ｸ縺ｮ繝ｪ繧ｾ繝ｼ繝医�",
+                      "繝励ヮ繝ｳ繝壹Φ縺九ｉ繝舌せ縺ｧ邏�4縲�5譎る俣縲よｲ門粋縺ｮ繝ｭ繝ｳ蟲ｶ(繧ｳ繝ｻ繝ｭ繝ｳ)縲√Ο繝ｳ繧ｵ繝ｬ繝�蟲ｶ縺ｯ騾乗�蠎ｦ縺ｮ鬮倥＞豬ｷ縺ｨ逋ｽ遐ゅ′鬲�鴨縺ｧ縲√ヰ繝ｳ繧ｬ繝ｭ繝ｼ貊槫惠繧�す繝･繝弱�繧ｱ繝ｪ繝ｳ繧ｰ縺梧･ｽ縺励ａ縺ｾ縺吶ょ､懷�陌ｫ繝�い繝ｼ繧よ怏蜷阪�",
+                      "譛ｬ蝨溷ｸり｡励ｈ繧企屬蟲ｶ豕翫′縺翫☆縺吶ａ縲るｫ倬溯飴縺ｯ謠ｺ繧後ｋ縺ｮ縺ｧ驟斐＞豁｢繧√ｒ縲�"),
+                  Spot("繧ｫ繝ｳ繝昴ャ繝�&繧ｱ繝��", "蜊鈴Κ", "閾ｪ辟ｶ繝ｻ繝薙�繝�",
+                      "荳也阜逧�錐逕｣縺ｮ閭｡讀偵�驥後→陝ｹ縺ｮ貂ｯ逕ｺ縲�",
+                      "繝輔Λ繝ｳ繧ｹ邨ｱ豐ｻ譎ゆｻ｣縺ｮ髱｢蠖ｱ縺梧ｮ九ｋ縺ｮ繧薙�繧翫＠縺溷ｷ晄ｲｿ縺��逕ｺ繧ｫ繝ｳ繝昴ャ繝医→縲∬淹蟶ょ�ｴ縺ｧ譛牙錐縺ｪ豬ｷ霎ｺ縺ｮ逕ｺ繧ｱ繝��縲りΓ讀定ｾｲ蝨定ｦ句ｭｦ縲√�繝�さ繝ｼ繝ｫ螻ｱ縲∵ｴ樒ｪ溷ｯｺ髯｢縺ｪ縺ｩ隕九←縺薙ｍ縺檎せ蝨ｨ縺励∪縺吶�",
+                      "繧ｱ繝��縺ｮ縲後き繝ｳ繝昴ャ繝医�繝�ヱ繝ｼ陝ｹ轤偵ａ縲阪�蠢�｣溘ゅ�繝弱Φ繝壹Φ縺九ｉ譌･蟶ｰ繧翫ｈ繧�1豕翫′繧�▲縺溘ｊ縲�"),
+                  Spot("繝舌ャ繧ｿ繝ｳ繝舌Φ", "蛹苓･ｿ驛ｨ", "驛ｽ蟶ゅ�譁�喧",
+                      "繧ｳ繝ｭ繝九い繝ｫ蟒ｺ遽峨→繝舌Φ繝悶�繝医Ξ繧､繝ｳ縺ｮ蜿､驛ｽ縲�",
+                      "繧ｫ繝ｳ繝懊ず繧｢隨ｬ2縺ｮ驛ｽ蟶ゅ↑縺後ｉ邏�譛ｴ縺ｪ髮ｰ蝗ｲ豌励ょ錐迚ｩ縺ｯ遶ｹ縺ｮ蜿ｰ霆翫〒邱夊ｷｯ繧定ｵｰ繧九後ヰ繝ｳ繝悶�繝医Ξ繧､繝ｳ縲阪ょ､墓坩繧後↓謨ｰ逋ｾ荳�源縺ｮ繧ｳ繧ｦ繝｢繝ｪ縺梧ｴ樒ｪ溘°繧蛾｣帙�遶九▽繝励ヮ繝ｳ繝ｻ繧ｵ繝ｳ繝代え繧ょ悸蟾ｻ縺ｧ縺吶�",
+                      "繧ｷ繧ｧ繝�繝ｪ繧｢繝��縺九ｉ繝懊�繝医〒陦後￥蟾昜ｸ九ｊ繝ｫ繝ｼ繝医�髮ｨ蟄｣髯仙ｮ壹�邨ｶ譎ｯ霍ｯ邱壹�"),
+                  Spot("繧｢繝｢繝�け", "蜈ｨ蝗ｽ", "繧ｰ繝ｫ繝｡",
+                      "繧ｳ繧ｳ繝翫ャ繝�ｦ吶ｋ繧ｫ繝ｳ繝懊ず繧｢繧剃ｻ｣陦ｨ縺吶ｋ闥ｸ縺玲侭逅��",
+                      "逋ｽ霄ｫ鬲壹ｒ繧ｳ繧ｳ繝翫ャ繝�Α繝ｫ繧ｯ縺ｨ繧ｯ繝｡繝ｼ繝ｫ繧ｫ繝ｬ繝ｼ繝壹�繧ｹ繝�(繧ｯ繝ｫ繝ｼ繝ｳ)縺ｧ蜥後∴縲√ヰ繝翫リ縺ｮ闡峨�蝎ｨ縺ｧ闥ｸ縺励◆蝗ｽ豌鷹｣溘りｾ帙＆謗ｧ縺医ａ縺ｧ縺ｾ繧阪ｄ縺九∵律譛ｬ莠ｺ縺ｮ蜿｣縺ｫ繧ゅｈ縺丞粋縺�∪縺吶�",
+                      "蠎励↓繧医▲縺ｦ闥ｸ縺励ち繧､繝励→繧ｫ繝ｬ繝ｼ辣ｮ繧ｿ繧､繝励′縺ゅｊ鬟溘∋豈斐∋縺梧･ｽ縺励＞縲ら嶌蝣ｴ縺ｯ3縲�6USD縺ｻ縺ｩ縲�"),
+                  Spot("繧ｯ繧､繝�ぅ繧ｦ", "蜈ｨ蝗ｽ", "繧ｰ繝ｫ繝｡",
+                      "譛晞｣溘�螳夂分縲√≠縺｣縺輔ｊ邀ｳ鮗ｺ繧ｹ繝ｼ繝励�",
+                      "雎夐ｪｨ繧�央鬪ｨ縺ｮ貔�ｓ縺�繧ｹ繝ｼ繝励↓邀ｳ鮗ｺ繧貞粋繧上○縺滄ｺｺ譁咏炊縲ょｱ句床繧�｣溷�ゅ〒譛昴°繧蛾｣溘∋繧峨ｌ縲√Λ繧､繝�縺ｨ逕溘ｂ繧�＠繧貞刈縺医※閾ｪ蛻�･ｽ縺ｿ縺ｫ隱ｿ謨ｴ縺吶ｋ縺ｮ縺檎樟蝨ｰ豬√〒縺吶�1縲�2USD縺ｨ雋｡蟶�↓繧ょ━縺励＞縲�",
+                      "縲後メ繝｣繝ｼ(轤偵ａ)縲阪ｒ鬆ｼ繧縺ｨ辟ｼ縺阪◎縺ｰ鬚ｨ縺ｫ縲ょｱ句床縺ｧ縺ｯ豌ｷ蜈･繧企｣ｲ譁吶↓豕ｨ諢上�"),
+                  Spot("繝代ヶ繧ｹ繝医Μ繝ｼ繝�&繝翫う繝医�繝ｼ繧ｱ繝�ヨ", "繧ｷ繧ｧ繝�繝ｪ繧｢繝��", "繧ｰ繝ｫ繝｡",
+                      "驕ｺ霍｡隕ｳ蜈峨�螟懊ｒ蠖ｩ繧区ｭ捺･ｽ陦励→蟶ょ�ｴ縲�",
+                      "繧ｷ繧ｧ繝�繝ｪ繧｢繝��荳ｭ蠢�Κ縺ｮ郢∬庄陦励ゅΞ繧ｹ繝医Λ繝ｳ縲√ヰ繝ｼ縲√�繝�し繝ｼ繧ｸ蠎励′蟇�寔縺励�團謗･縺吶ｋ繝翫う繝医�繝ｼ繧ｱ繝�ヨ縺ｧ縺ｯ髮題ｲｨ繧�｡｣鬘槭�雋ｷ縺�黄縺梧･ｽ縺励ａ縺ｾ縺吶�0.5USD縺ｮ逕溘ン繝ｼ繝ｫ繧ょ錐迚ｩ縲�",
+                      "蛟､谿ｵ莠､貂峨�隨鷹｡斐〒蜊企｡阪せ繧ｿ繝ｼ繝医′逶ｮ螳峨りｲｴ驥榊刀縺ｯ縺励▲縺九ｊ邂｡逅�ｒ縲�"),
+                  Spot("繝薙じ繝ｻ蜈･蝗ｽ", "窶�", "蝓ｺ譛ｬ諠��ｱ",
+                      "譌･譛ｬ莠ｺ縺ｯ隕ｳ蜈峨ン繧ｶ縺悟ｿ�ｦ�(e-Visa謗ｨ螂ｨ)縲�",
+                      "隕ｳ蜈臥岼逧�〒繧ゅン繧ｶ縺悟ｿ�ｦ√〒縺吶ゆｺ句燕縺ｫ繧ｪ繝ｳ繝ｩ繧､繝ｳ縺ｧ蜿門ｾ励〒縺阪ｋe-Visa(邏�30USD+謇区焚譁吶�30譌･貊槫惠蜿ｯ)縺御ｾｿ蛻ｩ縲ょ芦逹繝薙じ(Visa on Arrival)繧ゆｸｻ隕∫ｩｺ貂ｯ縺ｧ蜿門ｾ怜庄閭ｽ縲ゅヱ繧ｹ繝昴�繝域ｮ句ｭ�6縺区怦莉･荳翫′蠢�ｦ√〒縺吶�",
+                      "e-Visa蜈ｬ蠑上し繧､繝井ｻ･螟悶�莉｣陦後し繧､繝医↓豕ｨ諢上ょ魂蛻ｷ縺励◆險ｱ蜿ｯ險ｼ繧�2驛ｨ謖∝盾縺吶ｋ縺ｨ螳牙ｿ��"),
+                  Spot("騾夊ｲｨ繝ｻ荳｡譖ｿ", "窶�", "蝓ｺ譛ｬ諠��ｱ",
+                      "US繝峨Ν縺後◎縺ｮ縺ｾ縺ｾ菴ｿ縺医ｋ莠碁㍾騾夊ｲｨ蛻ｶ縲�",
+                      "迴ｾ蝨ｰ騾夊ｲｨ縺ｯ繝ｪ繧ｨ繝ｫ(KHR)縺ｧ縺吶′縲∝ｮ滄圀縺ｯ邀ｳ繝峨Ν縺悟ｺ�￥豬�壹�1USD譛ｪ貅縺ｮ縺企�繧翫′繝ｪ繧ｨ繝ｫ縺ｧ霑斐▲縺ｦ縺上ｋ繧､繝｡繝ｼ繧ｸ縺ｧ縺�(逶ｮ螳� 1USD竕�4,100繝ｪ繧ｨ繝ｫ)縲ゅけ繝ｬ繧ｸ繝�ヨ繧ｫ繝ｼ繝峨�驛ｽ蟶るΚ縺ｮ繝帙ユ繝ｫ繝ｻ繝ｬ繧ｹ繝医Λ繝ｳ縺ｧ蛻ｩ逕ｨ蜿ｯ縲�",
+                      "遐ｴ繧後◆繝ｻ蜿､縺�ラ繝ｫ邏吝ｹ｣縺ｯ蜿励￠蜿悶ｊ諡貞凄縺輔ｌ縺後■縲ゅ″繧後＞縺ｪ蟆城｡咲ｴ吝ｹ｣(1繝ｻ5繝ｻ10USD)繧貞､壹ａ縺ｫ縲�"),
+                  Spot("豌怜吶�繝吶せ繝医す繝ｼ繧ｺ繝ｳ", "窶�", "蝓ｺ譛ｬ諠��ｱ",
+                      "繝吶せ繝医す繝ｼ繧ｺ繝ｳ縺ｯ荵ｾ蟄｣縺ｮ11縲�2譛医�",
+                      "辭ｱ蟶ｯ繝｢繝ｳ繧ｹ繝ｼ繝ｳ豌怜吶〒蟷ｴ髢薙ｒ騾壹§縺ｦ鬮俶ｸｩ縲�11縲�2譛医�髮ｨ縺悟ｰ代↑縺乗ｯ碑ｼ�噪豸ｼ縺励＞隕ｳ蜈峨�繝吶せ繝医す繝ｼ繧ｺ繝ｳ縲�3縲�5譛医�驟ｷ證第悄縲�6縲�10譛医�髮ｨ蟄｣縺ｧ縺吶′繧ｹ繧ｳ繝ｼ繝ｫ荳ｭ蠢�〒隕ｳ蜈峨�蜿ｯ閭ｽ縲∫ｷ代′鄒弱＠縺�凾譛溘〒縺吶�",
+                      "驕ｺ霍｡蟾｡繧翫�蟶ｽ蟄舌�豌ｴ繝ｻ譌･辟ｼ縺第ｭ｢繧√′荳臥ｨｮ縺ｮ逾槫勣縲る岑蟄｣縺ｯ謚倥ｊ逡ｳ縺ｿ蛯倥ｈ繧企滉ｹｾ繧ｵ繝ｳ繝繝ｫ縺梧ｴｻ霄阪�"),
+                  Spot("莠､騾壹�遘ｻ蜍�", "窶�", "蝓ｺ譛ｬ諠��ｱ",
+                      "蟶ょ�縺ｯ繝医ぇ繧ｯ繝医ぇ繧ｯ縲��霆翫い繝励Μ繧よ勸蜿翫�",
+                      "蟶ょ�遘ｻ蜍輔�繝医ぇ繧ｯ繝医ぇ繧ｯ縺悟ｮ夂分縲る�霆翫い繝励Μ(Grab繧ПassApp)繧剃ｽｿ縺医�譁咎≡莠､貂我ｸ崎ｦ√〒譏取恬莨夊ｨ医〒縺吶る�蟶る俣縺ｯ髟ｷ霍晞屬繝舌せ縺句嵜蜀�ｷ壹ゅす繧ｧ繝�繝ｪ繧｢繝��縲懊�繝弱Φ繝壹Φ縺ｯ繝舌せ縺ｧ邏�6譎る俣縲�",
+                      "螟憺俣縺ｮ荳莠ｺ豁ｩ縺阪→縺ｲ縺｣縺溘￥繧翫↓豕ｨ諢上ゅヰ繝�げ縺ｯ霆企％縺ｨ蜿榊ｯｾ蛛ｴ縺ｫ謖√▽鄙呈�繧偵�")
+              )
+          
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+                  renderChips()
+                  renderCards()
+              }
+          
+              private fun renderChips() {
+                  val row = findViewById<LinearLayout>(R.id.chipRow)
+                  row.removeAllViews()
+                  categories.forEach { cat ->
+                      val chip = TextView(this).apply {
+                          text = cat
+                          textSize = 13f
+                          setPadding(dp(14), dp(8), dp(14), dp(8))
+                          val active = cat == selected
+                          setTextColor(if (active) Color.WHITE else navy)
+                          background = roundedBg(if (active) navy else Color.WHITE, if (active) navy else grey)
+                          setOnClickListener {
+                              selected = cat
+                              renderChips()
+                              renderCards()
+                          }
+                      }
+                      val lp = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                      lp.setMargins(dp(4), 0, dp(4), 0)
+                      row.addView(chip, lp)
+                  }
+              }
+          
+              private fun renderCards() {
+                  val list = findViewById<LinearLayout>(R.id.cardList)
+                  list.removeAllViews()
+                  spots.filter { selected == "縺吶∋縺ｦ" || it.category == selected }.forEach { spot ->
+                      val card = CardView(this).apply {
+                          radius = dp(12).toFloat()
+                          cardElevation = dp(2).toFloat()
+                          setCardBackgroundColor(Color.WHITE)
+                          setOnClickListener { showDetail(spot) }
+                      }
+                      val inner = LinearLayout(this).apply {
+                          orientation = LinearLayout.VERTICAL
+                          setPadding(dp(16), dp(14), dp(16), dp(14))
+                      }
+                      val titleRow = LinearLayout(this).apply {
+                          orientation = LinearLayout.HORIZONTAL
+                          gravity = Gravity.CENTER_VERTICAL
+                      }
+                      titleRow.addView(TextView(this).apply {
+                          text = spot.name
+                          textSize = 16f
+                          setTypeface(null, Typeface.BOLD)
+                          setTextColor(Color.BLACK)
+                      }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                      titleRow.addView(TextView(this).apply {
+                          text = spot.category
+                          textSize = 11f
+                          setTextColor(Color.WHITE)
+                          setPadding(dp(8), dp(3), dp(8), dp(3))
+                          background = roundedBg(navy, navy)
+                      })
+                      inner.addView(titleRow)
+                      inner.addView(TextView(this).apply {
+                          text = spot.area
+                          textSize = 12f
+                          setTextColor(Color.parseColor("#666666"))
+                          setPadding(0, dp(2), 0, dp(4))
+                      })
+                      inner.addView(TextView(this).apply {
+                          text = spot.summary
+                          textSize = 14f
+                          setTextColor(Color.parseColor("#333333"))
+                      })
+                      card.addView(inner)
+                      val lp = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                      lp.setMargins(dp(4), dp(6), dp(4), dp(6))
+                      list.addView(card, lp)
+                  }
+              }
+          
+              private fun showDetail(spot: Spot) {
+                  val body = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(20), dp(12), dp(20), dp(8))
+                  }
+                  body.addView(TextView(this).apply {
+                      text = spot.area + "|" + spot.category
+                      textSize = 12f
+                      setTextColor(Color.parseColor("#666666"))
+                      setPadding(0, 0, 0, dp(10))
+                  })
+                  body.addView(TextView(this).apply {
+                      text = spot.detail
+                      textSize = 14f
+                      setTextColor(Color.BLACK)
+                      setLineSpacing(0f, 1.25f)
+                  })
+                  body.addView(TextView(this).apply {
+                      text = "庁 " + spot.tip
+                      textSize = 13f
+                      setTextColor(navy)
+                      setPadding(dp(12), dp(10), dp(12), dp(10))
+                      background = roundedBg(beige, beige)
+                      val lp = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                      )
+                      lp.setMargins(0, dp(14), 0, 0)
+                      layoutParams = lp
+                  })
+                  AlertDialog.Builder(this)
+                      .setTitle(spot.name)
+                      .setView(body)
+                      .setPositiveButton("髢峨§繧�", null)
+                      .show()
+              }
+          
+              private fun roundedBg(fill: Int, stroke: Int) =
+                  android.graphics.drawable.GradientDrawable().apply {
+                      cornerRadius = dp(20).toFloat()
+                      setColor(fill)
+                      setStroke(dp(1), stroke)
+                  }
+          
+              private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+          }
+          
+          ABEOF
+          mkdir -p 'app/src/main/res/layout'
+          cat > 'app/src/main/res/layout/activity_main.xml' << 'ABEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:background="#F0EBE3">
+          
+              <TextView
+                  android:id="@+id/header"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:text="繧ｫ繝ｳ繝懊ず繧｢隕ｳ蜈峨ぎ繧､繝�"
+                  android:textSize="22sp"
+                  android:textStyle="bold"
+                  android:textColor="#001964"
+                  android:paddingStart="20dp"
+                  android:paddingEnd="20dp"
+                  android:paddingTop="24dp"
+                  android:paddingBottom="4dp" />
+          
+              <TextView
+                  android:id="@+id/subHeader"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:text="繧｢繝ｳ繧ｳ繝ｼ繝ｫ驕ｺ霍｡縺九ｉ蝓ｺ譛ｬ諠��ｱ縺ｾ縺ｧ"
+                  android:textSize="13sp"
+                  android:textColor="#333333"
+                  android:paddingStart="20dp"
+                  android:paddingEnd="20dp"
+                  android:paddingBottom="12dp" />
+          
+              <HorizontalScrollView
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:scrollbars="none"
+                  android:paddingStart="12dp">
+                  <LinearLayout
+                      android:id="@+id/chipRow"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingBottom="8dp" />
+              </HorizontalScrollView>
+          
+              <ScrollView
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent">
+                  <LinearLayout
+                      android:id="@+id/cardList"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="vertical"
+                      android:padding="12dp" />
+              </ScrollView>
+          </LinearLayout>
+          
+          ABEOF
+          mkdir -p 'app/src/main/res/values'
+          cat > 'app/src/main/res/values/strings.xml' << 'ABEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">繧ｫ繝ｳ繝懊ず繧｢隕ｳ蜈峨ぎ繧､繝�</string>
+          </resources>
+          
+          ABEOF
+          cat > 'build.gradle.kts' << 'ABEOF'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+          }
+          
+          ABEOF
+          cat > 'gradle.properties' << 'ABEOF'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          
+          ABEOF
+          cat > 'settings.gradle.kts' << 'ABEOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "cambodia-guide"
+          include(":app")
+          
+          ABEOF
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Attach APK to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Build ${{ github.run_number }}"
+          files: app/build/outputs/apk/debug/app-debug.apk
